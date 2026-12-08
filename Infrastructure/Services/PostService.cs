@@ -12,6 +12,7 @@ namespace Infrastructure.Services;
 public sealed class PostService(ApiDbContext dbContext, string webRootPath, ITextEmbeddingService embeddingService, ILogger<PostService> logger) : IPostService
 {
     private const long MaxPhotoSize = 5 * 1024 * 1024;
+    private const double MatchDistanceThreshold = 0.5;
     private static readonly Dictionary<string, string> AllowedImageTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         ["image/jpeg"] = ".jpg", ["image/png"] = ".png", ["image/webp"] = ".webp"
@@ -60,6 +61,17 @@ public sealed class PostService(ApiDbContext dbContext, string webRootPath, ITex
         var posts = await dbContext.Posts.AsNoTracking().Include(x => x.Location).Where(x => !x.IsDeleted)
             .OrderByDescending(x => x.CreatedAt).ToListAsync(cancellationToken);
         return posts.Select(ToDto).ToArray();
+    }
+
+    public async Task<IReadOnlyList<PostMatchDto>> GetMatchesAsync(CancellationToken cancellationToken = default)
+    {
+        var matches = await dbContext.PostMatches.AsNoTracking()
+            .Include(x => x.LostPost).ThenInclude(x => x.Location)
+            .Include(x => x.FoundPost).ThenInclude(x => x.Location)
+            .Where(x => !x.IsDeleted && !x.LostPost.IsDeleted && !x.FoundPost.IsDeleted)
+            .OrderByDescending(x => x.CreatedAt)
+            .ToListAsync(cancellationToken);
+        return matches.Select(x => new PostMatchDto(x.Id, x.LostPostId, ToDto(x.LostPost), x.FoundPostId, ToDto(x.FoundPost), x.UserId, x.Distance, x.CreatedAt)).ToArray();
     }
 
     public async Task<IReadOnlyList<PostSearchResult>> SearchPostsAsync(string query, int limit = 20, CancellationToken cancellationToken = default)
@@ -114,7 +126,32 @@ public sealed class PostService(ApiDbContext dbContext, string webRootPath, ITex
             if (photoPath is not null) DeletePhoto(photoPath);
             throw;
         }
+        if (embedding is not null)
+            await CreateMatchesForPostAsync(post, embedding, cancellationToken);
         return await GetPostAsync(post.Id, cancellationToken);
+    }
+
+    private async Task CreateMatchesForPostAsync(Post post, Vector embedding, CancellationToken cancellationToken)
+    {
+        var otherType = post.Type == PostType.Lost ? PostType.Found : PostType.Lost;
+        var candidates = await dbContext.Posts
+            .Where(x => !x.IsDeleted && x.Status == PostStatus.Open && x.Type == otherType && x.LocationId == post.LocationId
+                && EF.Property<Vector?>(x, "Embedding") != null)
+            .Select(x => new { Post = x, Distance = EF.Property<Vector>(x, "Embedding").CosineDistance(embedding) })
+            .Where(x => x.Distance <= MatchDistanceThreshold)
+            .ToListAsync(cancellationToken);
+
+        foreach (var candidate in candidates)
+        {
+            var lostPostId = post.Type == PostType.Lost ? post.Id : candidate.Post.Id;
+            var foundPostId = post.Type == PostType.Found ? post.Id : candidate.Post.Id;
+            var exists = await dbContext.PostMatches.AnyAsync(x => !x.IsDeleted && x.LostPostId == lostPostId && x.FoundPostId == foundPostId, cancellationToken);
+            if (!exists)
+                dbContext.PostMatches.Add(new PostMatch(lostPostId, foundPostId, post.UserId, candidate.Distance));
+        }
+
+        if (dbContext.ChangeTracker.HasChanges())
+            await dbContext.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<PostDto?> UpdatePostAsync(int id, UpdatePostRequest request, int userId, Stream? photo, string? fileName, string? contentType, CancellationToken cancellationToken = default)

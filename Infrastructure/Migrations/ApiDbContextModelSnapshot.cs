@@ -49,6 +49,9 @@ namespace Infrastructure.Migrations
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("GoogleSubject")
+                        .HasColumnType("text");
+
                     b.Property<string>("LastName")
                         .IsRequired()
                         .HasColumnType("text");
@@ -79,6 +82,9 @@ namespace Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("GoogleSubject")
                         .IsUnique();
 
                     b.ToTable("Users");
@@ -121,12 +127,67 @@ namespace Infrastructure.Migrations
                     b.ToTable("Posts");
                 });
 
+            modelBuilder.Entity("Domain.Entities.PostMatch", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("integer");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone");
+                    b.Property<DateTime?>("DeletedAt").HasColumnType("timestamp with time zone");
+                    b.Property<double>("Distance").HasColumnType("double precision");
+                    b.Property<int>("FoundPostId").HasColumnType("integer");
+                    b.Property<bool>("IsDeleted").HasColumnType("boolean");
+                    b.Property<int>("LostPostId").HasColumnType("integer");
+                    b.Property<int>("UserId").HasColumnType("integer");
+                    b.Property<DateTime>("UpdatedAt").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("FoundPostId");
+                    b.HasIndex("LostPostId", "FoundPostId").IsUnique();
+                    b.HasIndex("UserId");
+                    b.ToTable("PostMatches");
+                });
+
+            modelBuilder.Entity("Domain.Entities.DirectMessage", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("integer");
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+                    b.Property<string>("Content").IsRequired().HasMaxLength(1000).HasColumnType("character varying(1000)");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("timestamp with time zone");
+                    b.Property<DateTime?>("DeletedAt").HasColumnType("timestamp with time zone");
+                    b.Property<bool>("IsDeleted").HasColumnType("boolean");
+                    b.Property<int>("RecipientUserId").HasColumnType("integer");
+                    b.Property<int>("SenderUserId").HasColumnType("integer");
+                    b.Property<string>("SenderName").IsRequired().HasMaxLength(200).HasColumnType("character varying(200)");
+                    b.Property<DateTime>("UpdatedAt").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasIndex("RecipientUserId", "SenderUserId", "CreatedAt");
+                    b.HasIndex("SenderUserId", "RecipientUserId", "CreatedAt");
+                    b.ToTable("DirectMessages");
+                });
+
             modelBuilder.Entity("Domain.Entities.Post", b =>
                 {
                     b.HasOne("Domain.Entities.Location", "Location").WithMany().HasForeignKey("LocationId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.HasOne("Domain.Entities.User", "User").WithMany().HasForeignKey("UserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
                     b.Navigation("Location");
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Domain.Entities.PostMatch", b =>
+                {
+                    b.HasOne("Domain.Entities.Post", "FoundPost").WithMany().HasForeignKey("FoundPostId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Domain.Entities.Post", "LostPost").WithMany().HasForeignKey("LostPostId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Domain.Entities.User", "User").WithMany().HasForeignKey("UserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("FoundPost");
+                    b.Navigation("LostPost");
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Domain.Entities.DirectMessage", b =>
+                {
+                    b.HasOne("Domain.Entities.User", "Recipient").WithMany().HasForeignKey("RecipientUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.HasOne("Domain.Entities.User", "Sender").WithMany().HasForeignKey("SenderUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                    b.Navigation("Recipient");
+                    b.Navigation("Sender");
                 });
 #pragma warning restore 612, 618
         }

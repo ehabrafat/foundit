@@ -49,6 +49,14 @@ For Gemini-powered embeddings, set your Gemini API key:
 dotnet user-secrets set "Gemini:ApiKey" "YOUR_GEMINI_API_KEY" --project API
 ```
 
+For Google sign-in, create a Google OAuth 2.0 client ID for the frontend that will request Google ID tokens, then configure that client ID on the API:
+
+```cmd
+dotnet user-secrets set "Google:ClientId" "YOUR_GOOGLE_OAUTH_CLIENT_ID" --project API
+```
+
+The frontend sends the Google ID token to `POST /api/auth/google` as JSON: `{ "idToken": "..." }`. The API verifies the token and returns the same API JWT format used by `POST /api/auth/login`.
+
 For email features, configure your SMTP provider details:
 
 ```cmd
@@ -84,6 +92,30 @@ dotnet run --project API
 ```
 
 In Development mode, Swagger UI is available at the `/swagger` path shown in the console output (typically `https://localhost:<port>/swagger`).
+
+## Peer-to-peer chat
+
+The SignalR hub is available at `/hubs/chat` and requires the API JWT returned by login. Conversations are between two user IDs and do not depend on post matches. Both users connect to the same conversation by passing the other user's ID to `JoinChat`. Messages are stored in PostgreSQL and delivered in real time.
+
+Using the `@microsoft/signalr` client:
+
+```javascript
+const connection = new signalR.HubConnectionBuilder()
+  .withUrl(`${apiBaseUrl}/hubs/chat`, { accessTokenFactory: () => accessToken })
+  .withAutomaticReconnect()
+  .build();
+
+connection.on("ReceiveMessage", message => {
+  // message: { id, senderId, recipientId, senderName, message, sentAtUtc }
+  displayMessage(message);
+});
+
+await connection.start();
+await connection.invoke("JoinChat", otherUserId);
+await connection.invoke("SendMessage", otherUserId, "Hello!");
+```
+
+Load conversation history over HTTP with `GET /api/messages/{otherUserId}?page=1&pageSize=50` and the same bearer token. Page 1 contains the newest messages, returned in chronological order; request higher page numbers to load older messages. The response includes `totalCount`, `totalPages`, `hasOlderMessages`, and `hasNewerMessages`. Page size is 1 to 100. Call `JoinChat` again after reconnecting so the client can receive messages. Sending also joins the sender to that conversation. Messages are limited to 1000 characters.
 
 ## Configuration reference
 

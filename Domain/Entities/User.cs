@@ -22,6 +22,9 @@ public class User : BaseEntity
     public DateTime? PasswordResetOtpExpiresAtUtc { get; private set; }
     public string? PasswordResetTokenHash { get; private set; }
     public DateTime? PasswordResetTokenExpiresAtUtc { get; private set; }
+    public string? GoogleSubject { get; private set; }
+
+    public void LinkGoogleAccount(string googleSubject) => GoogleSubject = googleSubject;
 
     public void SetPasswordResetOtp(string otpHash, DateTime expiresAtUtc)
     {

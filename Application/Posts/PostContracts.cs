@@ -9,6 +9,7 @@ public sealed record PostDto(int Id, string Title, string Description, string? P
 public sealed record CreatePostRequest([Required, StringLength(200, MinimumLength = 1)] string Title, [Required, StringLength(5000, MinimumLength = 1)] string Description, [Range(1, int.MaxValue)] int LocationId, [Required] string Type);
 public sealed record UpdatePostRequest([Required, StringLength(200, MinimumLength = 1)] string Title, [Required, StringLength(5000, MinimumLength = 1)] string Description, [Range(1, int.MaxValue)] int LocationId, [Required] string Type, [Required] string Status);
 public sealed record PostSearchResult(PostDto Post, double Distance);
+public sealed record PostMatchDto(int Id, int LostPostId, PostDto LostPost, int FoundPostId, PostDto FoundPost, int UserId, double Distance, DateTime CreatedAtUtc);
 
 public interface ITextEmbeddingService
 {
@@ -24,6 +25,7 @@ public interface IPostService
     Task<LocationDto?> UpdateLocationAsync(int id, UpdateLocationRequest request, CancellationToken cancellationToken = default);
     Task<bool> DeleteLocationAsync(int id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PostDto>> GetPostsAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PostMatchDto>> GetMatchesAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PostSearchResult>> SearchPostsAsync(string query, int limit = 20, CancellationToken cancellationToken = default);
     Task<int> ReindexPostEmbeddingsAsync(CancellationToken cancellationToken = default);
     Task<PostDto?> GetPostAsync(int id, CancellationToken cancellationToken = default);

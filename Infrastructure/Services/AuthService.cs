@@ -13,7 +13,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace Infrastructure.Services;
 
-public sealed class AuthService(ApiDbContext dbContext, IConfiguration configuration, IEmailSender emailSender) : IAuthService
+public sealed class AuthService(ApiDbContext dbContext, IConfiguration configuration, IEmailSender emailSender, IGoogleIdTokenValidator googleIdTokenValidator) : IAuthService
 {
     private const int SaltSize = 16;
     private const int HashSize = 32;
@@ -26,6 +26,32 @@ public sealed class AuthService(ApiDbContext dbContext, IConfiguration configura
         var user = await dbContext.Users.SingleOrDefaultAsync(x => x.Email == email, cancellationToken);
         if (user is null || !VerifyPassword(request.Password, user.Password))
             return null;
+
+        return CreateToken(user);
+    }
+
+    public async Task<AuthResponse?> GoogleLoginAsync(string idToken, CancellationToken cancellationToken = default)
+    {
+        var googleUser = await googleIdTokenValidator.ValidateAsync(idToken, cancellationToken);
+        if (googleUser is null) return null;
+
+        var user = await dbContext.Users.SingleOrDefaultAsync(x => x.GoogleSubject == googleUser.Subject, cancellationToken);
+        if (user is null)
+        {
+            var email = NormalizeEmail(googleUser.Email);
+            user = await dbContext.Users.SingleOrDefaultAsync(x => x.Email == email, cancellationToken);
+            if (user is not null && user.GoogleSubject is not null) return null;
+
+            if (user is null)
+            {
+                var randomPassword = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
+                user = new User(googleUser.FirstName, googleUser.LastName, email, HashPassword(randomPassword));
+                dbContext.Users.Add(user);
+            }
+
+            user.LinkGoogleAccount(googleUser.Subject);
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
 
         return CreateToken(user);
     }

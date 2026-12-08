@@ -24,6 +24,28 @@ public sealed class AuthController(IAuthService authService) : ControllerBase
         return response is null ? Unauthorized() : Ok(response);
     }
 
+    [HttpPost("google")]
+    public async Task<ActionResult<AuthResponse>> GoogleLogin(GoogleLoginRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await authService.GoogleLoginAsync(request.IdToken, cancellationToken);
+            return response is null ? Unauthorized(new { message = "The Google ID token is invalid or its email is not verified." }) : Ok(response);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = ex.Message });
+        }
+        catch (HttpRequestException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Google token validation is temporarily unavailable." });
+        }
+        catch (IOException)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "Google token validation is temporarily unavailable." });
+        }
+    }
+
     [HttpPost("forgot-password")]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request, CancellationToken cancellationToken)
     {
